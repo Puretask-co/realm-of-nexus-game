@@ -48,6 +48,9 @@ import MotionLibrary from '../systems/MotionLibrary.js';
 import { AudioManager } from '../systems/AudioManager.js';
 import ParticleEffects from '../systems/ParticleEffects.js';
 import PhysicsSystem from '../systems/PhysicsSystem.js';
+import { RestSystem } from '../systems/RestSystem.js';
+import { SeedManager } from '../systems/SeedManager.js';
+import { AllyManager } from '../systems/AllyManager.js';
 
 /**
  * GameScene — Main gameplay scene.
@@ -131,6 +134,11 @@ export default class GameScene extends Phaser.Scene {
         this.dungeonMaster = AIDungeonMaster.getInstance();
         this.equipmentSystem = EquipmentSystem.getInstance();
         this.tutorialSystem = TutorialSystem;
+
+        // ---- Combat Foundation Systems (Seed planting + Ally management + Rest) ----
+        this.restSystem = RestSystem.getInstance();
+        this.seedManager = SeedManager.getInstance();
+        this.allyManager = AllyManager.getInstance();
 
         // ---- Utilities ----
         this.cooldowns = new CooldownManager();
@@ -310,7 +318,10 @@ export default class GameScene extends Phaser.Scene {
             craftingSystem: this.craftingSystem,
             equipmentSystem: this.equipmentSystem,
             difficultySystem: this.difficultySystem,
-            aiDungeonMaster: this.dungeonMaster
+            aiDungeonMaster: this.dungeonMaster,
+            restSystem: this.restSystem,
+            seedManager: this.seedManager,
+            allyManager: this.allyManager
         });
 
         // ---- Inventory cache (used by CraftingPanel for material checks) ----
@@ -377,6 +388,39 @@ export default class GameScene extends Phaser.Scene {
                         message: `\u25B6 ${data.ambientLabel}`,
                         color: '#88ffcc',
                         duration: 2500
+                    });
+                }
+            }),
+            // ---- Rest system: bridge the request to RestSystem with player stats ----
+            EventBus.on('rest:request', (data) => {
+                if (!this.player?.stats) return;
+                this.restSystem.executeRest({
+                    tier: data?.tier || 'short',
+                    playerStats: this.player.stats,
+                    goldAvailable: this.player.stats.gold ?? Infinity
+                });
+                this.allyManager?.healAllAllies(
+                    data?.tier === 'full' ? 1.0 : (data?.tier === 'long' ? 0.75 : 0.25)
+                );
+            }),
+            // ---- Rest completed feedback ----
+            EventBus.on('rest:completed', (result) => {
+                if (result?.phaseChanged) {
+                    EventBus.emit('ui:notification', {
+                        message: `Sap phase shifted to ${result.phaseAfter}!`,
+                        color: '#ffdd44',
+                        duration: 3000
+                    });
+                }
+            }),
+            // ---- Seed unbinding notification ----
+            EventBus.on('seed:unbindingComplete', (data) => {
+                const count = data?.alliesSpawned?.length || 0;
+                if (count > 0) {
+                    EventBus.emit('ui:notification', {
+                        message: `Silver Unbinding: ${count} seed ${count === 1 ? 'ally' : 'allies'} awakened! (+${data.dspRecovered} DSP)`,
+                        color: '#ccddff',
+                        duration: 4000
                     });
                 }
             })
@@ -1364,6 +1408,13 @@ export default class GameScene extends Phaser.Scene {
             if (ent) allies.push({ ...ent, variant: c.variant || 'pure' });
         });
 
+        // Add seed-spawned allies from AllyManager (up to 5 total allies in combat)
+        const seedAllies = this.allyManager?.getCombatAllies?.() || [];
+        const slotsRemaining = 5 - allies.length;
+        seedAllies.slice(0, slotsRemaining).forEach(sa => {
+            allies.push({ ...sa, variant: 'pure' });
+        });
+
         const enemies = defs.map((d, i) => ({
             id: d.id + '_' + i,
             name: d.name || 'Enemy',
@@ -1487,6 +1538,12 @@ export default class GameScene extends Phaser.Scene {
             });
             if (result === 'defeat') this._onPlayerDeath();
         }
+
+        // Sync seed-ally HP back from combat
+        const seedAllyResults = (state?.allies || [])
+            .filter(a => a.isSeedAlly)
+            .map(a => ({ id: a.id, hp: a.stats?.hp ?? 0, isAlive: (a.stats?.hp ?? 0) > 0 }));
+        this.allyManager?.syncFromCombat(seedAllyResults);
 
         this._tacticalOverworldEnemies = [];
         this.inTacticalCombat = false;
@@ -3733,6 +3790,9 @@ export default class GameScene extends Phaser.Scene {
         this.particleEffects?.destroy();
         this.audioManager?.unwireFromGame();
         this.physicsSystem?.destroy();
+        this.restSystem?.destroy?.();
+        this.seedManager?.destroy?.();
+        this.allyManager?.destroy?.();
         // Destroy zone tilemaps to prevent memory leak on scene restart
         if (this._zoneTilemaps) {
             for (const map of this._zoneTilemaps) {

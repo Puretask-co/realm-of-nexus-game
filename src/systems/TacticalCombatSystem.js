@@ -1558,7 +1558,9 @@ export class TacticalCombatSystem {
         gridX: a.gridX, gridY: a.gridY, alive: a.stats.hp > 0,
         spriteKey: a.spriteKey || null,
         effects: (a.activeEffects || []).map(e => e.type),
-        overwatch: !!a._overwatch
+        overwatch: !!a._overwatch,
+        isSeedAlly: !!a.isSeedAlly,
+        stats: a.stats
       })),
       enemies: this.enemies.map(e => ({
         id: e.id, name: e.name, hp: e.stats.hp, maxHp: e.stats.maxHp,
