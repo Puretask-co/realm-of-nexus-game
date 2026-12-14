@@ -415,9 +415,8 @@ export default class HomeBaseScene extends Phaser.Scene {
     // ----------------------------------------------------------------
 
     _onRest() {
-        // Stubbed gold check — in production, check player gold via EventBus
+        EventBus.emit('rest:request', { tier: 'long', stationId: 'home_inn' });
         this._showFeedback('Resting... HP and Sap restored!', '#aaffaa');
-        EventBus.emit('rest-open', { cost: 30, stationId: 'home_inn' });
     }
 
     _exit() {

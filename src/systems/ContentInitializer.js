@@ -193,7 +193,8 @@ export default class ContentInitializer {
             companionSystem, attributeSystem, veilkeeperSystem, skillCheckSystem,
             sapCycleManager,
             // Previously unwired — their state was silently lost on save/load.
-            craftingSystem, equipmentSystem, difficultySystem, aiDungeonMaster
+            craftingSystem, equipmentSystem, difficultySystem, aiDungeonMaster,
+            restSystem, seedManager, allyManager
         } = systems;
         const classSystem = PlayerClassSystem.getInstance();
 
@@ -221,6 +222,9 @@ export default class ContentInitializer {
             if (equipmentSystem?.saveState) saveData.equipment = equipmentSystem.saveState();
             if (difficultySystem?.serialize) saveData.difficulty = difficultySystem.serialize();
             if (aiDungeonMaster?.serialize) saveData.aiDM = aiDungeonMaster.serialize();
+            if (restSystem?.serialize) saveData.rest = restSystem.serialize();
+            if (seedManager?.serialize) saveData.seeds = seedManager.serialize();
+            if (allyManager?.serialize) saveData.seedAllies = allyManager.serialize();
         }));
 
         unsubs.push(EventBus.on('save-restore', (saveData) => {
@@ -245,6 +249,9 @@ export default class ContentInitializer {
             if (saveData.equipment && equipmentSystem?.loadState) equipmentSystem.loadState(saveData.equipment);
             if (saveData.difficulty && difficultySystem?.deserialize) difficultySystem.deserialize(saveData.difficulty);
             if (saveData.aiDM && aiDungeonMaster?.deserialize) aiDungeonMaster.deserialize(saveData.aiDM);
+            if (saveData.rest && restSystem?.deserialize) restSystem.deserialize(saveData.rest);
+            if (saveData.seeds && seedManager?.deserialize) seedManager.deserialize(saveData.seeds);
+            if (saveData.seedAllies && allyManager?.deserialize) allyManager.deserialize(saveData.seedAllies);
         }));
 
         // ── Centralised new-game reset ─────────────────────────────
@@ -258,7 +265,7 @@ export default class ContentInitializer {
                 sapCycleManager, classSystem, narrativeSystem, moralChoiceSystem,
                 companionSystem, attributeSystem, veilkeeperSystem, skillCheckSystem,
                 dialogueSystem, craftingSystem, equipmentSystem, difficultySystem,
-                aiDungeonMaster,
+                aiDungeonMaster, restSystem, seedManager, allyManager,
             ];
             for (const sys of targets) {
                 if (!sys) continue;
